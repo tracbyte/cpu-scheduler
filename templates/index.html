@@ -1,0 +1,1622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>CPU Scheduler — TracByte</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --beige:       #F5EFE0;
+      --beige-light: #FAF6ED;
+      --beige-mid:   #EDE4CC;
+      --beige-dark:  #D6C9A8;
+      --green:       #1A3A2A;
+      --green-mid:   #2A5C3F;
+      --green-light: #3D7A55;
+      --green-acc:   #4E9B6A;
+      --green-glow:  rgba(78,155,106,0.15);
+      --text:        #1A3A2A;
+      --muted:       #5A7060;
+      --border:      #C8BC9E;
+      --shadow:      rgba(26,58,42,0.12);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--beige);
+      color: var(--text);
+      font-family: 'Instrument Sans', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none; z-index: 999; opacity: 0.5;
+    }
+
+    /* ======= HEADER ======= */
+    header {
+      background: var(--green);
+      padding: 0 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 60px;
+      border-bottom: 3px solid var(--green-acc);
+      position: sticky; top: 0; z-index: 200;
+      gap: 1rem;
+    }
+
+    .brand { display: flex; align-items: baseline; gap: 0.5rem; flex-shrink: 0; }
+
+    .brand h1 {
+      font-family: 'DM Serif Display', serif;
+      font-size: clamp(1rem, 3.5vw, 1.4rem);
+      color: var(--beige-light);
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .brand .tag {
+      font-family: 'DM Mono', monospace;
+      font-size: clamp(0.5rem, 1.6vw, 0.65rem);
+      color: var(--green-acc);
+      background: rgba(78,155,106,0.18);
+      padding: 2px 7px; border-radius: 20px;
+      border: 1px solid var(--green-acc);
+      white-space: nowrap;
+    }
+
+    .header-right {
+      display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0;
+    }
+
+    .live { display: flex; align-items: center; gap: 5px; font-family: 'DM Mono', monospace; font-size: 0.65rem; color: var(--green-acc); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green-acc); animation: blink 1.5s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    #hcpu { font-family:'DM Mono',monospace; font-size:0.65rem; color:var(--beige-dark); }
+
+    .rep-btn {
+      background: var(--green-acc); color: #fff; border: none;
+      padding: 6px 13px; border-radius: 7px;
+      font-family: 'DM Mono', monospace; font-size: 0.68rem; font-weight: 500;
+      cursor: pointer; white-space: nowrap;
+      transition: background .2s, transform .15s;
+    }
+    .rep-btn:hover { background: var(--green-light); transform: translateY(-1px); }
+
+    /* ======= NAV TABS ======= */
+    .nav-strip {
+      background: var(--green-mid);
+      padding: 0 1.5rem;
+      display: flex;
+      gap: 0;
+      border-bottom: 2px solid var(--green-acc);
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .nav-strip::-webkit-scrollbar { display: none; }
+
+    .ntab {
+      padding: 0.7rem 1.25rem;
+      font-family: 'DM Mono', monospace;
+      font-size: clamp(0.65rem, 2vw, 0.75rem);
+      color: rgba(245,239,224,0.55);
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      border-bottom: 3px solid transparent;
+      margin-bottom: -2px;
+      white-space: nowrap;
+      transition: color .2s, border-color .2s;
+      letter-spacing: 0.04em;
+    }
+
+    .ntab:hover { color: rgba(245,239,224,0.85); }
+
+    .ntab.active {
+      color: var(--beige-light);
+      border-bottom-color: var(--green-acc);
+    }
+
+    /* ======= PAGES ======= */
+    .page { display: none; }
+    .page.active { display: block; }
+
+    .main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 1.5rem 1rem 5rem;
+    }
+
+    @media(min-width:768px) { .main { padding: 1.75rem 1.75rem 5rem; } }
+    @media(min-width:1200px) { .main { padding: 2rem 2.5rem 5rem; } }
+
+    /* ======= SECTION TITLE ======= */
+    .stitle {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.05rem;
+      color: var(--green);
+      margin-bottom: 1rem;
+      display: flex; align-items: center; gap: 0.5rem;
+    }
+    .stitle::after { content:''; flex:1; height:1px; background:var(--border); }
+
+    /* ======= CARDS ======= */
+    .card {
+      background: var(--beige-light);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .card-head {
+      background: var(--green);
+      padding: 0.75rem 1.25rem;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+
+    .card-head h2 {
+      font-family: 'DM Serif Display', serif;
+      font-size: 0.95rem; color: var(--beige-light); font-weight: 400;
+    }
+
+    .sbtn {
+      background: rgba(255,255,255,.1);
+      border: 1px solid rgba(255,255,255,.2);
+      color: var(--beige-light);
+      padding: 4px 10px; border-radius: 6px;
+      font-size: 0.68rem; cursor: pointer;
+      font-family: 'DM Mono', monospace;
+      transition: background .2s; white-space: nowrap;
+    }
+    .sbtn:hover { background: rgba(255,255,255,.2); }
+
+    /* ======= STAT GRID ======= */
+    .sg {
+      display: grid;
+      grid-template-columns: repeat(2,1fr);
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+    @media(min-width:600px) { .sg { grid-template-columns: repeat(3,1fr); } }
+    @media(min-width:900px) { .sg { grid-template-columns: repeat(4,1fr); } }
+    @media(min-width:1200px) { .sg { grid-template-columns: repeat(6,1fr); } }
+
+    .sc {
+      background: var(--beige-light);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.1rem;
+      position: relative; overflow: hidden;
+      transition: transform .2s, box-shadow .2s;
+    }
+    .sc:hover { transform: translateY(-2px); box-shadow: 0 8px 24px var(--shadow); }
+    .sc::before {
+      content: ''; position: absolute; top:0; left:0; right:0; height:3px;
+      background: linear-gradient(90deg, var(--green-mid), var(--green-acc));
+    }
+    .sc .lbl { font-size:.62rem; font-weight:600; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); margin-bottom:.35rem; }
+    .sc .val { font-family:'DM Mono',monospace; font-size:clamp(1.2rem,3vw,1.8rem); font-weight:500; color:var(--green); line-height:1; margin-bottom:.2rem; }
+    .sc .sub { font-size:.63rem; color:var(--muted); }
+    .bw { margin-top:.6rem; background:var(--beige-mid); border-radius:4px; height:5px; overflow:hidden; }
+    .bf { height:100%; background:linear-gradient(90deg,var(--green-mid),var(--green-acc)); border-radius:4px; transition:width .8s ease; }
+
+    /* cpu bar big */
+    .cpu-big-wrap {
+      padding: 1.5rem;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+    }
+    @media(min-width:700px) { .cpu-big-wrap { grid-template-columns: 1fr 1fr; } }
+
+    .info-block { margin-bottom: 0.5rem; }
+    .info-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 0.45rem 0; border-bottom: 1px solid var(--beige-mid);
+      font-size: 0.82rem;
+    }
+    .info-row:last-child { border-bottom: none; }
+    .info-row .ik { color: var(--muted); }
+    .info-row .iv { font-family: 'DM Mono', monospace; color: var(--green); font-weight: 500; }
+
+    /* usage ring */
+    .ring-wrap {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 1rem;
+      gap: 1rem;
+    }
+
+    .ring-container { position: relative; width: 140px; height: 140px; }
+    .ring-container svg { transform: rotate(-90deg); }
+    .ring-bg { fill: none; stroke: var(--beige-mid); stroke-width: 12; }
+    .ring-fill { fill: none; stroke: var(--green-acc); stroke-width: 12; stroke-linecap: round; transition: stroke-dashoffset 1s ease; }
+
+    .ring-label {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .ring-label .rval {
+      font-family: 'DM Mono', monospace;
+      font-size: 1.6rem; font-weight: 500; color: var(--green);
+    }
+    .ring-label .rsub { font-size: 0.6rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+
+    .rings-row {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 1.5rem;
+    }
+
+    /* ======= CPU HISTORY CHART ======= */
+    .history-wrap { padding: 1.25rem; }
+    canvas#cpu-history-canvas {
+      width: 100%; height: 120px; display: block;
+    }
+    .history-legend {
+      display: flex; gap: 1.5rem; margin-bottom: 0.75rem;
+      font-family: 'DM Mono', monospace; font-size: 0.62rem; color: var(--muted);
+    }
+    .hl-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+
+    /* ======= PROCESS TABLE ======= */
+    .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-height: 400px; overflow-y: auto; }
+
+    .search-bar {
+      padding: 0.6rem 1rem;
+      background: var(--beige-mid);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 0.5rem;
+    }
+    .search-bar input {
+      flex: 1; background: transparent; border: none; outline: none;
+      font-family: 'DM Mono', monospace; font-size: 0.75rem; color: var(--green);
+    }
+    .search-bar input::placeholder { color: var(--muted); }
+    .search-bar .si { font-size: 0.8rem; color: var(--muted); flex-shrink: 0; }
+
+    table { width: 100%; border-collapse: collapse; min-width: 360px; }
+
+    thead th {
+      background: var(--beige-mid); color: var(--green);
+      padding: .55rem .85rem; text-align: left;
+      font-size: .62rem; font-weight: 600;
+      text-transform: uppercase; letter-spacing: .08em;
+      position: sticky; top: 0; z-index: 2; white-space: nowrap;
+      cursor: pointer; user-select: none;
+    }
+    thead th:hover { background: var(--beige-dark); }
+    thead th .sort-arrow { margin-left: 4px; opacity: 0.4; }
+    thead th.sort-asc .sort-arrow::after { content: '▲'; }
+    thead th.sort-desc .sort-arrow::after { content: '▼'; }
+    thead th:not(.sort-asc):not(.sort-desc) .sort-arrow::after { content: '⇅'; }
+
+    tbody tr { border-bottom: 1px solid var(--beige-mid); transition: background .12s; }
+    tbody tr:hover { background: var(--beige-mid); }
+    tbody td { padding: .48rem .85rem; font-family: 'DM Mono', monospace; font-size: .74rem; }
+
+    .mbw { display:flex; align-items:center; gap:5px; }
+    .mb { width:40px; height:6px; background:var(--beige-dark); border-radius:3px; overflow:hidden; flex-shrink:0; }
+    .mf { height:100%; background:linear-gradient(90deg,var(--green-mid),var(--green-acc)); border-radius:3px; }
+
+    .badge { display:inline-block; padding:1px 6px; border-radius:10px; font-size:.6rem; font-weight:600; }
+    .br { background:rgba(78,155,106,.2); color:var(--green-acc); }
+    .bs { background:rgba(214,201,168,.5); color:var(--muted); }
+    .bo { background:rgba(255,180,50,.18); color:#7a5c00; }
+
+    /* ======= PAGE 1 TWO-COL ======= */
+    .p1-grid {
+      display: grid; grid-template-columns: 1fr;
+      gap: 1.25rem; margin-bottom: 1.5rem;
+    }
+    @media(min-width:900px) { .p1-grid { grid-template-columns: 1fr 1fr; } }
+
+    /* ======= PAGE 2 ALGO ======= */
+    .algo-body { padding: 1.1rem 1.25rem; }
+
+    .tabs { display: grid; grid-template-columns: repeat(3,1fr); gap: .4rem; margin-bottom: .9rem; }
+
+    .tab {
+      padding: .55rem .25rem; border: 1.5px solid var(--border); border-radius: 8px;
+      background: transparent; color: var(--muted);
+      font-family: 'DM Mono', monospace; font-size: .72rem; font-weight: 500;
+      cursor: pointer; transition: all .18s; text-align: center;
+    }
+    .tab:hover { border-color: var(--green-light); color: var(--green); }
+    .tab.active { background: var(--green); color: var(--beige-light); border-color: var(--green); }
+
+    .run-btn {
+      width: 100%; padding: .65rem;
+      background: var(--green-acc); color: #fff; border: none; border-radius: 8px;
+      font-family: 'DM Mono', monospace; font-size: .76rem; font-weight: 500;
+      cursor: pointer; margin-bottom: .9rem;
+      transition: background .18s; letter-spacing: .04em;
+    }
+    .run-btn:hover { background: var(--green-light); }
+
+    /* RR quantum control */
+    .rr-control {
+      display: none; align-items: center; gap: .6rem; margin-bottom: .9rem;
+      padding: .6rem .75rem; background: var(--beige-mid); border-radius: 8px;
+      font-family: 'DM Mono', monospace; font-size: .72rem; color: var(--muted);
+    }
+    .rr-control.show { display: flex; }
+    .rr-control input[type=range] { flex: 1; accent-color: var(--green-acc); }
+    .rr-control #rr-q-val { font-weight: 600; color: var(--green); min-width: 16px; text-align: center; }
+
+    .mr { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; margin-bottom:.9rem; }
+
+    .mbox {
+      background: var(--beige-mid); border-radius: 8px;
+      padding: .75rem .9rem; border: 1px solid var(--border);
+    }
+    .mbox .ml { font-size:.6rem; font-weight:600; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); margin-bottom:.25rem; }
+    .mbox .mv { font-family:'DM Mono',monospace; font-size:clamp(1rem,3vw,1.4rem); color:var(--green); }
+    .mbox .mu { font-size:.62rem; color:var(--muted); }
+
+    .p2-grid { display:grid; grid-template-columns:1fr; gap:1.25rem; margin-bottom:1.5rem; }
+    @media(min-width:900px) { .p2-grid { grid-template-columns:1fr 1.4fr; } }
+
+    /* ======= GANTT ======= */
+    .gantt-wrap { padding: 1.25rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+    .grow { display:flex; align-items:center; gap:.5rem; margin-bottom:.5rem; }
+    .glbl { font-family:'DM Mono',monospace; font-size:.65rem; width:85px; flex-shrink:0; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    @media(min-width:600px) { .glbl { width:110px; } }
+    .gtrack { flex:1; height:26px; background:var(--beige-mid); border-radius:4px; position:relative; min-width:240px; }
+    .gblk { position:absolute; top:3px; height:20px; border-radius:4px; display:flex; align-items:center; justify-content:center; overflow:hidden; transition:all .4s; }
+    .gblk span { font-family:'DM Mono',monospace; font-size:.55rem; color:#fff; padding:0 3px; }
+    .gax { display:flex; margin-left:93px; margin-top:.25rem; min-width:240px; }
+    @media(min-width:600px) { .gax { margin-left:118px; } }
+    .gtk { font-family:'DM Mono',monospace; font-size:.56rem; color:var(--muted); flex:1; }
+
+    /* ======= PAGE 3 COMPARE ======= */
+    .cmp-grid { display:grid; grid-template-columns:1fr; gap:.75rem; padding:1.25rem; }
+    @media(min-width:560px) { .cmp-grid { grid-template-columns:repeat(3,1fr); } }
+
+    .ccard { border:1.5px solid var(--border); border-radius:10px; overflow:hidden; transition:transform .18s,box-shadow .18s; }
+    .ccard:hover { transform:translateY(-3px); box-shadow:0 8px 24px var(--shadow); }
+    .ccard.win { border-color:var(--green-acc); box-shadow:0 0 0 1px var(--green-acc),0 4px 20px var(--green-glow); }
+    .chead { background:var(--green); padding:.7rem 1rem; display:flex; align-items:center; justify-content:space-between; }
+    .ccard.win .chead { background:var(--green-mid); }
+    .chead h3 { font-family:'DM Mono',monospace; font-size:.82rem; color:var(--beige-light); letter-spacing:.06em; }
+    .wtag { background:var(--green-acc); color:#fff; font-size:.57rem; padding:2px 7px; border-radius:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+    .cbody { padding:.85rem 1rem; background:var(--beige-light); }
+    .crow { display:flex; justify-content:space-between; align-items:center; padding:.35rem 0; border-bottom:1px solid var(--beige-mid); font-size:.77rem; }
+    .crow:last-child { border-bottom:none; }
+    .crow .ck { color:var(--muted); }
+    .crow .cv { font-family:'DM Mono',monospace; font-weight:500; color:var(--green); }
+
+    /* bar chart compare */
+    .bar-chart { padding: 1.25rem; }
+    .bc-row { display:flex; align-items:center; gap:.75rem; margin-bottom:.85rem; }
+    .bc-lbl { font-family:'DM Mono',monospace; font-size:.68rem; color:var(--muted); width:110px; flex-shrink:0; }
+    .bc-track { flex:1; background:var(--beige-mid); border-radius:4px; height:22px; overflow:hidden; position:relative; }
+    .bc-fill { height:100%; background:linear-gradient(90deg,var(--green-mid),var(--green-acc)); border-radius:4px; transition:width .8s ease; display:flex; align-items:center; justify-content:flex-end; padding-right:6px; }
+    .bc-fill span { font-family:'DM Mono',monospace; font-size:.62rem; color:#fff; font-weight:500; }
+
+    /* ======= PAGE 4 REPORT ======= */
+    .rep-page-inner { padding: 1.5rem 1.25rem; }
+
+    .rep-info-grid {
+      display: grid; grid-template-columns: repeat(2,1fr);
+      gap: .75rem; margin-bottom: 1.5rem;
+    }
+    @media(min-width:600px) { .rep-info-grid { grid-template-columns: repeat(4,1fr); } }
+
+    .rep-card {
+      background: var(--beige-mid); border-radius: 10px;
+      padding: .9rem 1rem; border: 1px solid var(--border);
+      border-top: 3px solid var(--green-acc);
+    }
+    .rep-card .rl { font-size:.62rem; font-weight:600; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); margin-bottom:.3rem; }
+    .rep-card .rv { font-family:'DM Mono',monospace; font-size:1.3rem; color:var(--green); }
+
+    .verdict {
+      background: var(--green); border-radius: 10px;
+      padding: 1.25rem 1.5rem; margin-top: 1.5rem;
+    }
+    .verdict .vl { font-size:.6rem; text-transform:uppercase; letter-spacing:.1em; color:var(--green-acc); margin-bottom:.6rem; font-family:'DM Mono',monospace; }
+    .verdict p { font-size:.86rem; line-height:1.75; color:#D6C9A8; }
+    .verdict strong { color:var(--green-acc); }
+
+    .dl-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--green-acc); color: #fff; border: none;
+      padding: 10px 22px; border-radius: 8px;
+      font-family: 'DM Mono', monospace; font-size: .78rem; font-weight: 500;
+      cursor: pointer; margin-top: 1.5rem;
+      transition: background .2s, transform .15s;
+    }
+    .dl-btn:hover { background: var(--green-light); transform: translateY(-1px); }
+
+    /* ======= PAGE 5 — ABOUT / PROJECT ======= */
+    .about-hero {
+      background: var(--green);
+      border-radius: 16px;
+      padding: 2.5rem 2rem;
+      margin-bottom: 1.5rem;
+      position: relative;
+      overflow: hidden;
+    }
+    .about-hero::before {
+      content: '';
+      position: absolute; top: -40px; right: -40px;
+      width: 260px; height: 260px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(78,155,106,0.18) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .about-hero .ah-tag {
+      font-family: 'DM Mono', monospace; font-size: .62rem;
+      color: var(--green-acc); letter-spacing: .12em;
+      text-transform: uppercase; margin-bottom: .75rem;
+      display: flex; align-items: center; gap: .5rem;
+    }
+    .about-hero .ah-tag::before {
+      content: ''; width: 20px; height: 1px; background: var(--green-acc);
+    }
+    .about-hero h2 {
+      font-family: 'DM Serif Display', serif;
+      font-size: clamp(1.5rem, 4vw, 2.2rem);
+      color: var(--beige-light);
+      line-height: 1.2;
+      margin-bottom: 1rem;
+    }
+    .about-hero p {
+      font-size: .9rem; line-height: 1.75;
+      color: #C8D8CC; max-width: 640px;
+    }
+    .about-hero .tech-pills {
+      display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.25rem;
+    }
+    .tech-pill {
+      font-family: 'DM Mono', monospace; font-size: .62rem;
+      background: rgba(78,155,106,0.18); color: var(--green-acc);
+      border: 1px solid rgba(78,155,106,0.35);
+      padding: 3px 10px; border-radius: 20px; letter-spacing: .04em;
+    }
+
+    /* feature grid */
+    .feature-grid {
+      display: grid; grid-template-columns: 1fr;
+      gap: .75rem; margin-bottom: 1.5rem;
+    }
+    @media(min-width:560px) { .feature-grid { grid-template-columns: repeat(2,1fr); } }
+    @media(min-width:900px) { .feature-grid { grid-template-columns: repeat(3,1fr); } }
+
+    .feat-card {
+      background: var(--beige-light);
+      border: 1.5px solid var(--border);
+      border-radius: 12px; padding: 1.25rem;
+      transition: transform .2s, box-shadow .2s;
+      position: relative; overflow: hidden;
+    }
+    .feat-card:hover { transform: translateY(-3px); box-shadow: 0 8px 24px var(--shadow); }
+    .feat-card::before {
+      content: ''; position: absolute; top:0; left:0; right:0; height:3px;
+      background: linear-gradient(90deg, var(--green-mid), var(--green-acc));
+    }
+    .feat-card .fi { font-size: 1.4rem; margin-bottom: .6rem; }
+    .feat-card .ft { font-family: 'DM Serif Display', serif; font-size: .95rem; color: var(--green); margin-bottom: .4rem; }
+    .feat-card .fd { font-size: .78rem; color: var(--muted); line-height: 1.6; }
+
+    /* team section */
+    .team-grid {
+      display: grid; grid-template-columns: repeat(2,1fr);
+      gap: .75rem; margin-bottom: 1.5rem;
+    }
+    @media(min-width:700px) { .team-grid { grid-template-columns: repeat(4,1fr); } }
+
+    .member-card {
+      background: var(--beige-light);
+      border: 1.5px solid var(--border);
+      border-radius: 12px; padding: 1.25rem 1rem;
+      text-align: center;
+      transition: transform .2s, box-shadow .2s;
+    }
+    .member-card:hover { transform: translateY(-3px); box-shadow: 0 8px 24px var(--shadow); }
+    .member-avatar {
+      width: 56px; height: 56px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--green-mid), var(--green-acc));
+      margin: 0 auto .75rem;
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'DM Serif Display', serif; font-size: 1.3rem; color: #fff;
+    }
+    .member-card .mn { font-weight: 600; font-size: .82rem; color: var(--green); margin-bottom: .2rem; }
+    .member-card .mr { font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--muted); }
+
+    /* how it works */
+    .how-grid {
+      display: grid; grid-template-columns: 1fr;
+      gap: 0; margin-bottom: 1.5rem;
+    }
+    @media(min-width:700px) { .how-grid { grid-template-columns: repeat(4,1fr); } }
+
+    .how-step {
+      padding: 1.25rem;
+      border-right: 1px solid var(--border);
+      position: relative;
+    }
+    .how-step:last-child { border-right: none; }
+    @media(max-width:699px) { .how-step { border-right: none; border-bottom: 1px solid var(--border); } }
+    @media(max-width:699px) { .how-step:last-child { border-bottom: none; } }
+
+    .how-step .hn {
+      font-family: 'DM Mono', monospace; font-size: .62rem; color: var(--green-acc);
+      letter-spacing: .1em; margin-bottom: .5rem;
+    }
+    .how-step .ht { font-family: 'DM Serif Display', serif; font-size: .95rem; color: var(--green); margin-bottom: .4rem; }
+    .how-step .hd { font-size: .78rem; color: var(--muted); line-height: 1.6; }
+
+    /* algo explainer */
+    .algo-explain {
+      display: grid; grid-template-columns: 1fr;
+      gap: .75rem; margin-bottom: 1.5rem;
+    }
+    @media(min-width:700px) { .algo-explain { grid-template-columns: repeat(3,1fr); } }
+
+    .ae-card {
+      background: var(--beige-light);
+      border: 1.5px solid var(--border); border-radius: 12px;
+      overflow: hidden;
+    }
+    .ae-head {
+      background: var(--green-mid); padding: .75rem 1rem;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .ae-head h3 { font-family: 'DM Mono', monospace; font-size: .8rem; color: var(--beige-light); letter-spacing: .05em; }
+    .ae-tag { font-size: .58rem; background: rgba(78,155,106,.3); color: var(--green-acc); padding: 2px 7px; border-radius: 10px; font-family: 'DM Mono', monospace; }
+    .ae-body { padding: .9rem 1rem; }
+    .ae-body p { font-size: .78rem; color: var(--muted); line-height: 1.65; margin-bottom: .75rem; }
+    .ae-pros-cons { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+    .apc { font-size: .7rem; }
+    .apc .apc-lbl { font-family: 'DM Mono', monospace; font-size: .58rem; text-transform: uppercase; letter-spacing: .08em; margin-bottom: .25rem; }
+    .apc.pro .apc-lbl { color: var(--green-acc); }
+    .apc.con .apc-lbl { color: #c0745a; }
+    .apc li { list-style: none; padding: .15rem 0; color: var(--muted); }
+    .apc.pro li::before { content: '+ '; color: var(--green-acc); font-weight: 700; }
+    .apc.con li::before { content: '− '; color: #c0745a; font-weight: 700; }
+
+    /* use cases */
+    .usecase-grid {
+      display: grid; grid-template-columns: 1fr;
+      gap: .75rem; margin-bottom: 1.5rem;
+    }
+    @media(min-width:700px) { .usecase-grid { grid-template-columns: repeat(2,1fr); } }
+
+    .uc-card {
+      background: var(--beige-light); border: 1.5px solid var(--border);
+      border-radius: 12px; padding: 1.25rem;
+    }
+    .uc-card .uc-icon { font-size: 1.3rem; margin-bottom: .5rem; }
+    .uc-card .uc-title { font-family: 'DM Serif Display', serif; font-size: .95rem; color: var(--green); margin-bottom: .35rem; }
+    .uc-card .uc-desc { font-size: .78rem; color: var(--muted); line-height: 1.6; }
+
+    /* project meta */
+    .project-meta {
+      background: var(--green); border-radius: 12px;
+      padding: 1.5rem; display: grid;
+      grid-template-columns: repeat(2,1fr);
+      gap: 1rem; margin-bottom: 1.5rem;
+    }
+    @media(min-width:600px) { .project-meta { grid-template-columns: repeat(4,1fr); } }
+
+    .pm-item .pm-lbl {
+      font-family: 'DM Mono', monospace; font-size: .58rem;
+      text-transform: uppercase; letter-spacing: .1em;
+      color: var(--green-acc); margin-bottom: .3rem;
+    }
+    .pm-item .pm-val { font-size: .88rem; color: var(--beige-light); font-weight: 600; }
+
+    /* copy-for-linkedin */
+    .li-copy-card {
+      background: #fff; border: 1.5px solid #0077B5;
+      border-radius: 12px; overflow: hidden; margin-bottom: 1.5rem;
+    }
+    .li-copy-head {
+      background: #0077B5; padding: .75rem 1.25rem;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .li-copy-head h3 {
+      font-family: 'DM Mono', monospace; font-size: .8rem;
+      color: #fff; letter-spacing: .05em;
+    }
+    .li-copy-btn {
+      background: rgba(255,255,255,.2); border: 1px solid rgba(255,255,255,.35);
+      color: #fff; padding: 4px 10px; border-radius: 6px;
+      font-size: .65rem; cursor: pointer;
+      font-family: 'DM Mono', monospace; transition: background .2s;
+    }
+    .li-copy-btn:hover { background: rgba(255,255,255,.35); }
+    .li-copy-body {
+      padding: 1.25rem; background: #f8f9fa;
+      font-size: .82rem; line-height: 1.7; color: #333;
+      white-space: pre-wrap; font-family: 'Instrument Sans', sans-serif;
+    }
+    .li-copy-body em { color: #0077B5; font-style: normal; font-weight: 600; }
+
+    .copy-success {
+      display: none; align-items: center; gap: 5px;
+      color: var(--green-acc); font-family: 'DM Mono', monospace;
+      font-size: .65rem; margin-top: .5rem;
+    }
+    .copy-success.show { display: flex; }
+
+    /* ======= LOADER ======= */
+    .loader {
+      display:flex; align-items:center; justify-content:center;
+      padding:2rem 1rem; gap:8px;
+      color:var(--muted); font-family:'DM Mono',monospace; font-size:.72rem;
+    }
+    .spin { width:16px; height:16px; border:2px solid var(--beige-dark); border-top-color:var(--green-acc); border-radius:50%; animation:spin .7s linear infinite; flex-shrink:0; }
+    @keyframes spin { to{transform:rotate(360deg)} }
+
+    .fade { animation:fadeUp .35s ease forwards; }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+
+    @media(hover:none) {
+      .tab,.run-btn,.sbtn,.rep-btn,.ntab,.dl-btn { min-height:44px; }
+      .tab,.ntab { display:flex; align-items:center; justify-content:center; }
+    }
+
+    ::-webkit-scrollbar { width:4px; height:4px; }
+    ::-webkit-scrollbar-track { background:var(--beige-mid); }
+    ::-webkit-scrollbar-thumb { background:var(--green-light); border-radius:3px; }
+  </style>
+</head>
+<body>
+
+<!-- ===== HEADER ===== -->
+<header>
+  <div class="brand">
+    <h1>TB CPU Scheduler</h1>
+    <span class="tag">ANALYZER · v1.0 by TracByte</span>
+  </div>
+  <div class="header-right">
+    <div class="live"><div class="dot"></div>LIVE</div>
+    <div id="hcpu">—%</div>
+    <button class="rep-btn" onclick="goReport()">⬇ Report</button>
+  </div>
+</header>
+
+<!-- ===== NAV TABS ===== -->
+<div class="nav-strip">
+  <button class="ntab active" onclick="switchPage('p1',this)">① CPU Specs & Usage</button>
+  <button class="ntab" onclick="switchPage('p2',this)">② Scheduling & Gantt</button>
+  <button class="ntab" onclick="switchPage('p3',this)">③ Comparison</button>
+  <button class="ntab" onclick="switchPage('p4',this)">④ Full Report</button>
+  <button class="ntab" onclick="switchPage('p5',this)">⑤ About Project</button>
+</div>
+
+
+<!-- ============================= PAGE 1 ============================= -->
+<div class="page active" id="p1">
+<div class="main">
+
+  <div class="stitle">System Overview</div>
+  <div class="sg" id="stat-grid">
+    <div class="sc"><div class="lbl">CPU Usage</div><div class="val" id="s-cpu">—</div><div class="sub" id="s-cpu-sub">—</div><div class="bw"><div class="bf" id="b-cpu" style="width:0%"></div></div></div>
+    <div class="sc"><div class="lbl">Memory</div><div class="val" id="s-mem">—</div><div class="sub" id="s-mem-sub">—</div><div class="bw"><div class="bf" id="b-mem" style="width:0%"></div></div></div>
+    <div class="sc"><div class="lbl">Logical Cores</div><div class="val" id="s-cores">—</div><div class="sub" id="s-cores-sub">—</div><div class="bw"><div class="bf" style="width:100%"></div></div></div>
+    <div class="sc"><div class="lbl">Physical Cores</div><div class="val" id="s-pcores">—</div><div class="sub">physical</div><div class="bw"><div class="bf" style="width:100%"></div></div></div>
+    <div class="sc"><div class="lbl">Disk Used</div><div class="val" id="s-disk">—</div><div class="sub" id="s-disk-sub">—</div><div class="bw"><div class="bf" id="b-disk" style="width:0%"></div></div></div>
+    <div class="sc"><div class="lbl">Swap</div><div class="val" id="s-swap">—</div><div class="sub" id="s-swap-sub">—</div><div class="bw"><div class="bf" id="b-swap" style="width:0%"></div></div></div>
+  </div>
+
+  <!-- CPU History Chart -->
+  <div class="stitle">CPU & Memory History (last 60s)</div>
+  <div class="card" style="margin-bottom:1.5rem">
+    <div class="card-head">
+      <h2>Live Usage Graph</h2>
+      <div style="display:flex;gap:.5rem;align-items:center">
+        <div style="display:flex;gap:.35rem;align-items:center;font-family:'DM Mono',monospace;font-size:.6rem;color:var(--beige-dark)">
+          <span style="display:inline-block;width:10px;height:3px;background:var(--green-acc);border-radius:2px"></span>CPU
+          <span style="display:inline-block;width:10px;height:3px;background:#3D7A55;border-radius:2px;margin-left:6px"></span>RAM
+        </div>
+      </div>
+    </div>
+    <div class="history-wrap">
+      <canvas id="cpu-history-canvas" height="120"></canvas>
+    </div>
+  </div>
+
+  <div class="p1-grid">
+
+    <!-- CPU details + live rings -->
+    <div class="card">
+      <div class="card-head"><h2>CPU Details</h2></div>
+      <div class="cpu-big-wrap">
+        <div>
+          <div class="info-row"><span class="ik">Model</span><span class="iv" id="d-model" style="font-size:.7rem;max-width:200px;text-align:right">—</span></div>
+          <div class="info-row"><span class="ik">OS Platform</span><span class="iv" id="d-os">—</span></div>
+          <div class="info-row"><span class="ik">Clock Speed</span><span class="iv" id="d-freq">—</span></div>
+          <div class="info-row"><span class="ik">Max Frequency</span><span class="iv" id="d-freqmax">—</span></div>
+          <div class="info-row"><span class="ik">Logical Cores</span><span class="iv" id="d-lc">—</span></div>
+          <div class="info-row"><span class="ik">Physical Cores</span><span class="iv" id="d-pc">—</span></div>
+          <div class="info-row"><span class="ik">Total RAM</span><span class="iv" id="d-ram">—</span></div>
+          <div class="info-row"><span class="ik">Available RAM</span><span class="iv" id="d-ramav">—</span></div>
+        </div>
+        <div class="rings-row">
+          <div>
+            <div class="ring-container">
+              <svg width="140" height="140" viewBox="0 0 140 140">
+                <circle class="ring-bg" cx="70" cy="70" r="54"/>
+                <circle class="ring-fill" id="ring-cpu" cx="70" cy="70" r="54" stroke-dasharray="339.3" stroke-dashoffset="339.3"/>
+              </svg>
+              <div class="ring-label">
+                <div class="rval" id="ring-cpu-val">0%</div>
+                <div class="rsub">CPU</div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="ring-container">
+              <svg width="140" height="140" viewBox="0 0 140 140">
+                <circle class="ring-bg" cx="70" cy="70" r="54"/>
+                <circle class="ring-fill" id="ring-mem" cx="70" cy="70" r="54" stroke-dasharray="339.3" stroke-dashoffset="339.3" style="stroke:#3D7A55"/>
+              </svg>
+              <div class="ring-label">
+                <div class="rval" id="ring-mem-val">0%</div>
+                <div class="rsub">RAM</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- live process table with search -->
+    <div class="card">
+      <div class="card-head">
+        <h2>Live Processes</h2>
+        <button class="sbtn" onclick="loadProcs()">↻ Refresh</button>
+      </div>
+      <div class="search-bar">
+        <span class="si">🔍</span>
+        <input type="text" id="proc-search" placeholder="Search by name or PID…" oninput="filterProcs()">
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th onclick="sortProcs('pid',this)">PID <span class="sort-arrow"></span></th>
+              <th onclick="sortProcs('name',this)">Name <span class="sort-arrow"></span></th>
+              <th onclick="sortProcs('cpu',this)" class="sort-desc">CPU % <span class="sort-arrow"></span></th>
+              <th onclick="sortProcs('memory',this)">Mem % <span class="sort-arrow"></span></th>
+              <th>Status</th>
+              <th onclick="sortProcs('burst',this)">Burst <span class="sort-arrow"></span></th>
+            </tr>
+          </thead>
+          <tbody id="proc-tbody">
+            <tr><td colspan="6"><div class="loader"><div class="spin"></div>Loading…</div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+</div>
+
+
+<!-- ============================= PAGE 2 ============================= -->
+<div class="page" id="p2">
+<div class="main">
+
+  <div class="p2-grid">
+
+    <!-- algo selector -->
+    <div class="card">
+      <div class="card-head"><h2>Algorithm</h2></div>
+      <div class="algo-body">
+        <div class="tabs">
+          <button class="tab active" onclick="pickAlgo('fcfs',this)">FCFS</button>
+          <button class="tab" onclick="pickAlgo('sjf',this)">SJF</button>
+          <button class="tab" onclick="pickAlgo('rr',this)">Round Robin</button>
+        </div>
+
+        <!-- RR quantum slider -->
+        <div class="rr-control" id="rr-control">
+          <span>Quantum:</span>
+          <input type="range" min="1" max="10" value="2" id="rr-quantum" oninput="document.getElementById('rr-q-val').textContent=this.value">
+          <span id="rr-q-val">2</span>
+        </div>
+
+        <button class="run-btn" onclick="runAlgo()">▶ Run Algorithm</button>
+        <div id="algo-out">
+          <div class="loader" style="padding:.75rem 0">Pick an algorithm and tap Run</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- algo process table result -->
+    <div class="card">
+      <div class="card-head"><h2>Process Results</h2></div>
+      <div class="tbl-wrap" id="algo-tbl-wrap">
+        <div class="loader">Run an algorithm to see results</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- gantt -->
+  <div class="stitle">Gantt Chart</div>
+  <div class="card">
+    <div class="gantt-wrap" id="gantt">
+      <div class="loader">Run an algorithm to see the execution timeline</div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+
+<!-- ============================= PAGE 3 ============================= -->
+<div class="page" id="p3">
+<div class="main">
+
+  <div style="display:flex;justify-content:flex-end;margin-bottom:1rem">
+    <button class="run-btn" style="width:auto;padding:.6rem 1.5rem;margin:0" onclick="loadCompare()">⚡ Run Comparison</button>
+  </div>
+
+  <!-- cards row -->
+  <div class="stitle">Algorithm Summary</div>
+  <div class="card" style="margin-bottom:1.5rem">
+    <div class="cmp-grid" id="cmp-cards">
+      <div style="grid-column:1/-1"><div class="loader">Click Run Comparison to benchmark all three algorithms on live processes</div></div>
+    </div>
+  </div>
+
+  <!-- bar chart -->
+  <div class="stitle">Waiting Time Chart</div>
+  <div class="card" style="margin-bottom:1.5rem">
+    <div class="bar-chart" id="bar-chart">
+      <div class="loader">Run comparison to see chart</div>
+    </div>
+  </div>
+
+  <!-- turnaround chart -->
+  <div class="stitle">Turnaround Time Chart</div>
+  <div class="card">
+    <div class="bar-chart" id="tat-chart">
+      <div class="loader">Run comparison to see chart</div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+
+<!-- ============================= PAGE 4 ============================= -->
+<div class="page" id="p4">
+<div class="main">
+
+  <div class="stitle">Full Report</div>
+  <div class="card">
+    <div class="rep-page-inner" id="rep-inner">
+      <div class="loader"><div class="spin"></div>Loading report data…</div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+
+<!-- ============================= PAGE 5 — ABOUT PROJECT ============================= -->
+<div class="page" id="p5">
+<div class="main">
+
+  <!-- Hero -->
+  <div class="about-hero">
+    <div class="ah-tag">AIML SEM IV · GROUP 20 · LTCE 2025–2026</div>
+    <h2>Web-Based CPU Scheduler<br>&amp; Performance Analyser</h2>
+    <p>A real-time system monitoring and CPU scheduling simulation tool that reads <em>live process data</em> from the host machine and visualises how different scheduling algorithms perform on your actual workload — not synthetic benchmarks.</p>
+    <div class="tech-pills">
+      <span class="tech-pill">Python</span>
+      <span class="tech-pill">Flask</span>
+      <span class="tech-pill">psutil</span>
+      <span class="tech-pill">HTML5 / CSS3</span>
+      <span class="tech-pill">Vanilla JS</span>
+      <span class="tech-pill">Canvas API</span>
+      <span class="tech-pill">REST API</span>
+    </div>
+  </div>
+
+  <!-- Project Meta -->
+  <div class="project-meta">
+    <div class="pm-item"><div class="pm-lbl">Type</div><div class="pm-val">Academic Project</div></div>
+    <div class="pm-item"><div class="pm-lbl">Domain</div><div class="pm-val">OS / Systems</div></div>
+    <div class="pm-item"><div class="pm-lbl">Duration</div><div class="pm-val">Sem IV · 2025–26</div></div>
+    <div class="pm-item"><div class="pm-lbl">Platform</div><div class="pm-val">Windows / Linux</div></div>
+  </div>
+
+  <!-- How it Works -->
+  <div class="stitle">How It Works</div>
+  <div class="card" style="margin-bottom:1.5rem">
+    <div class="how-grid">
+      <div class="how-step">
+        <div class="hn">STEP 01</div>
+        <div class="ht">Collect Live Data</div>
+        <div class="hd">psutil reads real process data from the OS — PID, CPU %, memory usage, and status — every few seconds.</div>
+      </div>
+      <div class="how-step">
+        <div class="hn">STEP 02</div>
+        <div class="ht">Map to Burst Time</div>
+        <div class="hd">CPU usage is translated into burst-time units (proportional proxy) so scheduling algorithms can operate on realistic workloads.</div>
+      </div>
+      <div class="how-step">
+        <div class="hn">STEP 03</div>
+        <div class="ht">Run Algorithm</div>
+        <div class="hd">FCFS, SJF, or Round Robin is applied to the live process queue. Waiting time and turnaround time are computed for each process.</div>
+      </div>
+      <div class="how-step">
+        <div class="hn">STEP 04</div>
+        <div class="ht">Visualise & Export</div>
+        <div class="hd">Results are rendered as Gantt charts, comparison cards, and bar charts. A full HTML report can be downloaded instantly.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Features -->
+  <div class="stitle">Key Features</div>
+  <div class="feature-grid" style="margin-bottom:1.5rem">
+    <div class="feat-card">
+      <div class="fi">📡</div>
+      <div class="ft">Live Process Monitoring</div>
+      <div class="fd">Reads actual running processes from the host OS using psutil. Auto-refreshes every 4 seconds with real CPU & memory stats.</div>
+    </div>
+    <div class="feat-card">
+      <div class="fi">📈</div>
+      <div class="ft">CPU & RAM History Graph</div>
+      <div class="fd">60-second rolling history chart drawn on HTML5 Canvas shows real-time usage trends for both CPU and memory.</div>
+    </div>
+    <div class="feat-card">
+      <div class="fi">🔍</div>
+      <div class="ft">Process Search & Sort</div>
+      <div class="fd">Filter the process table by name or PID. Click any column header to sort ascending or descending.</div>
+    </div>
+    <div class="feat-card">
+      <div class="fi">⚙️</div>
+      <div class="ft">Three Scheduling Algorithms</div>
+      <div class="fd">FCFS, SJF, and Round Robin (with adjustable quantum via slider). Each produces waiting time, turnaround time, and a Gantt chart.</div>
+    </div>
+    <div class="feat-card">
+      <div class="fi">📊</div>
+      <div class="ft">Side-by-Side Comparison</div>
+      <div class="fd">All three algorithms run simultaneously on the same process snapshot. Horizontal bar charts show which is most efficient.</div>
+    </div>
+    <div class="feat-card">
+      <div class="fi">📄</div>
+      <div class="ft">Downloadable HTML Report</div>
+      <div class="fd">One-click export generates a styled, print-ready HTML report with system snapshot, all three algorithm tables, and an automated conclusion.</div>
+    </div>
+  </div>
+
+  <!-- Algorithm Explainer -->
+  <div class="stitle">Algorithms Explained</div>
+  <div class="algo-explain" style="margin-bottom:1.5rem">
+    <div class="ae-card">
+      <div class="ae-head"><h3>FCFS</h3><span class="ae-tag">Non-preemptive</span></div>
+      <div class="ae-body">
+        <p>First Come First Served schedules processes strictly in the order they arrive. The simplest scheduling algorithm with no overhead, but susceptible to the convoy effect.</p>
+        <div class="ae-pros-cons">
+          <div class="apc pro"><div class="apc-lbl">Pros</div><ul><li>Simple</li><li>No starvation</li><li>Low overhead</li></ul></div>
+          <div class="apc con"><div class="apc-lbl">Cons</div><ul><li>Convoy effect</li><li>High avg wait</li><li>Not optimal</li></ul></div>
+        </div>
+      </div>
+    </div>
+    <div class="ae-card">
+      <div class="ae-head"><h3>SJF</h3><span class="ae-tag">Non-preemptive</span></div>
+      <div class="ae-body">
+        <p>Shortest Job First picks the process with the smallest burst time next. Theoretically optimal for minimising average waiting time, but requires knowing burst times in advance.</p>
+        <div class="ae-pros-cons">
+          <div class="apc pro"><div class="apc-lbl">Pros</div><ul><li>Min avg wait</li><li>High throughput</li><li>Optimal burst</li></ul></div>
+          <div class="apc con"><div class="apc-lbl">Cons</div><ul><li>Starvation risk</li><li>Needs burst info</li><li>Not practical</li></ul></div>
+        </div>
+      </div>
+    </div>
+    <div class="ae-card">
+      <div class="ae-head"><h3>Round Robin</h3><span class="ae-tag">Preemptive</span></div>
+      <div class="ae-body">
+        <p>Each process gets a fixed time quantum in rotation. Best for time-sharing systems where fairness and responsiveness matter more than raw throughput efficiency.</p>
+        <div class="ae-pros-cons">
+          <div class="apc pro"><div class="apc-lbl">Pros</div><ul><li>Fair & responsive</li><li>No starvation</li><li>Good for UI</li></ul></div>
+          <div class="apc con"><div class="apc-lbl">Cons</div><ul><li>Context overhead</li><li>Quantum matters</li><li>Higher avg TAT</li></ul></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Use Cases -->
+  <div class="stitle">Real-World Applications</div>
+  <div class="usecase-grid" style="margin-bottom:1.5rem">
+    <div class="uc-card">
+      <div class="uc-icon">🖥️</div>
+      <div class="uc-title">OS Kernel Education</div>
+      <div class="uc-desc">Demonstrates how a modern OS scheduler would handle the exact processes running on your machine right now — bridging theory and practice.</div>
+    </div>
+    <div class="uc-card">
+      <div class="uc-icon">🔬</div>
+      <div class="uc-title">Scheduling Research</div>
+      <div class="uc-desc">Benchmark FCFS vs SJF vs RR on live system data instead of hand-crafted examples. Observe how burst-time distribution affects algorithm performance.</div>
+    </div>
+    <div class="uc-card">
+      <div class="uc-icon">📚</div>
+      <div class="uc-title">Academic Submissions</div>
+      <div class="uc-desc">Auto-generated downloadable reports are ready for viva presentations, lab write-ups, or project documentation with zero extra formatting work.</div>
+    </div>
+    <div class="uc-card">
+      <div class="uc-icon">🏗️</div>
+      <div class="uc-title">System Administration</div>
+      <div class="uc-desc">Monitor which processes are consuming the most CPU in real time, identify resource hogs, and understand scheduling impact on workloads.</div>
+    </div>
+  </div>
+
+  <!-- LinkedIn Copy Section -->
+  <div class="stitle">📋 LinkedIn Project Description</div>
+  <div class="li-copy-card">
+    <div class="li-copy-head">
+      <h3>🔗 Ready to paste into LinkedIn → Projects</h3>
+      <button class="li-copy-btn" onclick="copyLinkedIn()">Copy Text</button>
+    </div>
+    <div class="li-copy-body" id="li-text">🖥️ <em>Web-Based CPU Scheduler & Performance Analyser</em>
+
+A real-time CPU scheduling simulation tool built with Python (Flask) and psutil that reads live process data directly from the host operating system — no synthetic data, no simulators.
+
+<em>What it does:</em>
+• Monitors live OS processes with real CPU %, memory usage, PID, and status (auto-refreshing every 4s)
+• Implements three scheduling algorithms — FCFS, SJF, and Round Robin (with configurable quantum) — on actual running processes
+• Visualises execution order via per-process Gantt charts and computes waiting time & turnaround time
+• Runs all three algorithms side-by-side for instant comparison with bar charts
+• Displays a 60-second rolling CPU & RAM history graph using HTML5 Canvas
+• Generates a downloadable, print-ready HTML performance report with automated algorithm conclusion
+
+<em>Tech Stack:</em> Python · Flask · psutil · HTML5 · CSS3 · Vanilla JavaScript · Canvas API · REST
+
+Works cross-platform on Windows and Linux. Designed as a bridge between OS theory and real workloads.
+
+<em>#Python #Flask #OperatingSystems #CPUScheduling #SystemsProgramming #WebDevelopment #AIML #LTCE</em></div>
+    <div style="padding: 0 1.25rem 1rem">
+      <div class="copy-success" id="copy-ok">✓ Copied to clipboard!</div>
+    </div>
+  </div>
+
+  <!-- Team -->
+  <div class="stitle">Team — Group 20</div>
+  <div class="team-grid" style="margin-bottom:1.5rem">
+    <div class="member-card">
+      <div class="member-avatar">SA</div>
+      <div class="mn">Shaikh Abuzar Abdullah</div>
+      <div class="mr">AIML · LTCE</div>
+    </div>
+    <div class="member-card">
+      <div class="member-avatar">SF</div>
+      <div class="mn">Shaikh Mohd Faisal</div>
+      <div class="mr">AIML · LTCE</div>
+    </div>
+    <div class="member-card">
+      <div class="member-avatar">SP</div>
+      <div class="mn">Sonawane Parth Shivaji</div>
+      <div class="mr">AIML · LTCE</div>
+    </div>
+    <div class="member-card">
+      <div class="member-avatar">VA</div>
+      <div class="mn">Vito Aye</div>
+      <div class="mr">AIML · LTCE</div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+
+<!-- footer -->
+<footer style="background:var(--green);text-align:center;padding:1rem;font-family:'DM Mono',monospace;font-size:.62rem;color:rgba(245,239,224,.35);letter-spacing:.05em;line-height:1.8">
+  GROUP 20 · CPU SCHEDULING & PERFORMANCE ANALYZER · v2.0<br>LTCE 2025–2026 · AIML SEM IV · TracByte
+</footer>
+
+
+<script>
+  // ── state ──
+  let currentAlgo = 'fcfs';
+  let sysData = null;
+  let compareData = null;
+  let reportLoaded = false;
+  let allProcs = [];
+  let procSortKey = 'cpu';
+  let procSortDir = 'desc';
+
+  // CPU history data
+  const HISTORY_LEN = 60;
+  let cpuHistory = new Array(HISTORY_LEN).fill(0);
+  let memHistory = new Array(HISTORY_LEN).fill(0);
+
+  // ── helpers ──
+  const f2 = n => typeof n === 'number' ? n.toFixed(2) : '—';
+  const gb = b => (b / 1e9).toFixed(1);
+
+  function sbadge(s) {
+    if (s === 'running') return `<span class="badge br">running</span>`;
+    if (s === 'sleeping' || s === 'sleep') return `<span class="badge bs">sleeping</span>`;
+    return `<span class="badge bo">${s}</span>`;
+  }
+
+  // ── page switching ──
+  function switchPage(id, btn) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.ntab').forEach(t => t.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    btn.classList.add('active');
+    if (id === 'p4' && !reportLoaded) buildReportPage();
+  }
+
+  function goReport() {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.ntab').forEach(t => t.classList.remove('active'));
+    document.getElementById('p4').classList.add('active');
+    document.querySelectorAll('.ntab')[3].classList.add('active');
+    if (!reportLoaded) buildReportPage();
+  }
+
+  // ── system stats ──
+  async function loadStats() {
+    try {
+      sysData = await fetch('/api/system').then(r => r.json());
+      const d = sysData;
+
+      document.getElementById('hcpu').textContent = d.cpu_percent + '%';
+
+      document.getElementById('s-cpu').textContent = d.cpu_percent + '%';
+      document.getElementById('s-cpu-sub').textContent = d.cpu_freq_current + ' MHz';
+      document.getElementById('b-cpu').style.width = d.cpu_percent + '%';
+
+      document.getElementById('s-mem').textContent = d.memory_percent + '%';
+      document.getElementById('s-mem-sub').textContent = gb(d.memory_used) + ' / ' + gb(d.memory_total) + ' GB';
+      document.getElementById('b-mem').style.width = d.memory_percent + '%';
+
+      document.getElementById('s-cores').textContent = d.cpu_count_logical;
+      document.getElementById('s-cores-sub').textContent = 'logical';
+      document.getElementById('s-pcores').textContent = d.cpu_count_physical || '—';
+
+      document.getElementById('s-disk').textContent = d.disk_percent + '%';
+      document.getElementById('s-disk-sub').textContent = gb(d.disk_used) + ' / ' + gb(d.disk_total) + ' GB';
+      document.getElementById('b-disk').style.width = d.disk_percent + '%';
+
+      document.getElementById('s-swap').textContent = d.swap_percent + '%';
+      document.getElementById('s-swap-sub').textContent = gb(d.swap_used) + ' / ' + gb(d.swap_total) + ' GB';
+      document.getElementById('b-swap').style.width = d.swap_percent + '%';
+
+      document.getElementById('d-model').textContent = d.cpu_model || '—';
+      document.getElementById('d-os').textContent = d.os || '—';
+      document.getElementById('d-freq').textContent = d.cpu_freq_current + ' MHz';
+      document.getElementById('d-freqmax').textContent = (d.cpu_freq_max || '—') + (d.cpu_freq_max ? ' MHz' : '');
+      document.getElementById('d-lc').textContent = d.cpu_count_logical;
+      document.getElementById('d-pc').textContent = d.cpu_count_physical || '—';
+      document.getElementById('d-ram').textContent = gb(d.memory_total) + ' GB';
+      document.getElementById('d-ramav').textContent = gb(d.memory_available) + ' GB';
+
+      setRing('ring-cpu', d.cpu_percent);
+      setRing('ring-mem', d.memory_percent);
+      document.getElementById('ring-cpu-val').textContent = d.cpu_percent + '%';
+      document.getElementById('ring-mem-val').textContent = d.memory_percent + '%';
+
+      // update history
+      cpuHistory.push(d.cpu_percent);
+      memHistory.push(d.memory_percent);
+      if (cpuHistory.length > HISTORY_LEN) cpuHistory.shift();
+      if (memHistory.length > HISTORY_LEN) memHistory.shift();
+      drawHistoryChart();
+
+    } catch(e) { console.error('stats error', e); }
+  }
+
+  function setRing(id, pct) {
+    const circ = 339.3;
+    const offset = circ - (pct / 100) * circ;
+    document.getElementById(id).style.strokeDashoffset = offset;
+  }
+
+  // ── CPU History Canvas Chart ──
+  function drawHistoryChart() {
+    const canvas = document.getElementById('cpu-history-canvas');
+    if (!canvas) return;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = rect.width - 40;
+    canvas.height = 120;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const pad = { top: 8, right: 10, bottom: 24, left: 38 };
+    const cW = W - pad.left - pad.right;
+    const cH = H - pad.top - pad.bottom;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // background grid
+    ctx.strokeStyle = 'rgba(200,188,158,0.4)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const y = pad.top + (cH / 4) * i;
+      ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left + cW, y); ctx.stroke();
+      ctx.fillStyle = 'rgba(90,112,96,0.7)';
+      ctx.font = '9px DM Mono, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText((100 - i * 25) + '%', pad.left - 4, y + 3);
+    }
+
+    function drawLine(data, color, fillColor) {
+      if (data.length < 2) return;
+      const step = cW / (HISTORY_LEN - 1);
+      ctx.beginPath();
+      data.forEach((v, i) => {
+        const x = pad.left + i * step;
+        const y = pad.top + cH - (v / 100) * cH;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      // fill area
+      ctx.lineTo(pad.left + (data.length - 1) * step, pad.top + cH);
+      ctx.lineTo(pad.left, pad.top + cH);
+      ctx.closePath();
+      ctx.fillStyle = fillColor;
+      ctx.fill();
+    }
+
+    drawLine(memHistory, '#3D7A55', 'rgba(61,122,85,0.12)');
+    drawLine(cpuHistory, '#4E9B6A', 'rgba(78,155,106,0.18)');
+
+    // x-axis time labels
+    ctx.fillStyle = 'rgba(90,112,96,0.7)';
+    ctx.font = '9px DM Mono, monospace';
+    ctx.textAlign = 'center';
+    for (let i = 0; i <= 4; i++) {
+      const secs = Math.round((HISTORY_LEN / 4) * (4 - i));
+      ctx.fillText(secs === 0 ? 'now' : '-' + secs + 's', pad.left + (cW / 4) * i, H - 6);
+    }
+  }
+
+  // ── process table ──
+  async function loadProcs() {
+    const tbody = document.getElementById('proc-tbody');
+    tbody.innerHTML = '<tr><td colspan="6"><div class="loader"><div class="spin"></div>Loading…</div></td></tr>';
+    try {
+      allProcs = await fetch('/api/processes').then(r => r.json());
+      renderProcs();
+    } catch(e) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--muted)">Could not load processes</td></tr>';
+    }
+  }
+
+  function renderProcs() {
+    const query = document.getElementById('proc-search').value.toLowerCase();
+    let filtered = allProcs.filter(p =>
+      p.name.toLowerCase().includes(query) || String(p.pid).includes(query)
+    );
+    filtered.sort((a, b) => {
+      const va = a[procSortKey], vb = b[procSortKey];
+      if (typeof va === 'string') return procSortDir === 'asc' ? va.localeCompare(vb) : vb.localeCompare(va);
+      return procSortDir === 'asc' ? va - vb : vb - va;
+    });
+
+    const tbody = document.getElementById('proc-tbody');
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--muted)">No processes match</td></tr>';
+      return;
+    }
+    tbody.innerHTML = '';
+    filtered.forEach(p => {
+      const fill = Math.min(100, p.cpu * 5);
+      tbody.innerHTML += `<tr class="fade">
+        <td>${p.pid}</td>
+        <td title="${p.name}">${p.name}</td>
+        <td><div class="mbw">${f2(p.cpu)}<div class="mb"><div class="mf" style="width:${fill}%"></div></div></div></td>
+        <td>${f2(p.memory)}</td>
+        <td>${sbadge(p.status)}</td>
+        <td>${p.burst}</td>
+      </tr>`;
+    });
+  }
+
+  function filterProcs() { renderProcs(); }
+
+  function sortProcs(key, th) {
+    if (procSortKey === key) {
+      procSortDir = procSortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+      procSortKey = key;
+      procSortDir = 'desc';
+    }
+    document.querySelectorAll('thead th').forEach(h => {
+      h.classList.remove('sort-asc', 'sort-desc');
+    });
+    th.classList.add(procSortDir === 'asc' ? 'sort-asc' : 'sort-desc');
+    renderProcs();
+  }
+
+  // ── algo selector ──
+  function pickAlgo(name, btn) {
+    currentAlgo = name;
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    const rrCtrl = document.getElementById('rr-control');
+    if (name === 'rr') rrCtrl.classList.add('show');
+    else rrCtrl.classList.remove('show');
+  }
+
+  // ── run algorithm ──
+  async function runAlgo() {
+    document.getElementById('algo-out').innerHTML = '<div class="loader"><div class="spin"></div>Running…</div>';
+    document.getElementById('algo-tbl-wrap').innerHTML = '<div class="loader"><div class="spin"></div>Fetching results…</div>';
+    document.getElementById('gantt').innerHTML = '<div class="loader"><div class="spin"></div>Building Gantt chart…</div>';
+
+    let url = '/api/schedule/' + currentAlgo;
+    if (currentAlgo === 'rr') {
+      const q = document.getElementById('rr-quantum').value;
+      url += '?quantum=' + q;
+    }
+
+    try {
+      const data = await fetch(url).then(r => r.json());
+      renderAlgoMetrics(data);
+      renderAlgoTable(data);
+      renderGantt(data.timeline, data.algorithm);
+    } catch(e) {
+      document.getElementById('algo-out').innerHTML = '<p style="padding:1rem;color:var(--muted)">Error — try again</p>';
+    }
+  }
+
+  function renderAlgoMetrics(data) {
+    document.getElementById('algo-out').innerHTML = `
+      <div class="mr fade">
+        <div class="mbox">
+          <div class="ml">Avg Waiting</div>
+          <div class="mv">${f2(data.avg_waiting)} <span class="mu">units</span></div>
+        </div>
+        <div class="mbox">
+          <div class="ml">Avg Turnaround</div>
+          <div class="mv">${f2(data.avg_turnaround)} <span class="mu">units</span></div>
+        </div>
+      </div>`;
+  }
+
+  function renderAlgoTable(data) {
+    const wrap = document.getElementById('algo-tbl-wrap');
+    wrap.innerHTML = `
+      <table>
+        <thead><tr><th>Process</th><th>Burst</th><th>Waiting</th><th>Turnaround</th><th>CPU %</th></tr></thead>
+        <tbody>
+          ${data.processes.map(p => `<tr>
+            <td>${p.name}</td><td>${p.burst}</td><td>${p.waiting}</td><td>${p.turnaround}</td><td>${f2(p.cpu)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>`;
+  }
+
+  // ── gantt ──
+  function renderGantt(timeline, label) {
+    if (!timeline || !timeline.length) return;
+    const wrap = document.getElementById('gantt');
+    const maxT = Math.max(...timeline.map(t => t.end));
+
+    const grouped = {};
+    timeline.forEach(t => {
+      if (!grouped[t.name]) grouped[t.name] = [];
+      grouped[t.name].push(t);
+    });
+
+    const shades = [
+      'linear-gradient(135deg,#1A3A2A,#3D7A55)',
+      'linear-gradient(135deg,#2A5C3F,#4E9B6A)',
+      'linear-gradient(135deg,#1F4A35,#5BAA7A)',
+      'linear-gradient(135deg,#163020,#348052)',
+      'linear-gradient(135deg,#2F6B47,#6BBE8A)',
+    ];
+
+    let html = `<div style="font-family:'DM Mono',monospace;font-size:.65rem;color:var(--muted);margin-bottom:.75rem;letter-spacing:.05em">${label} — execution timeline</div><div>`;
+
+    let i = 0;
+    for (const [name, blocks] of Object.entries(grouped)) {
+      html += `<div class="grow"><div class="glbl" title="${name}">${name}</div><div class="gtrack">`;
+      blocks.forEach(b => {
+        const left = (b.start / maxT) * 100;
+        const w = ((b.end - b.start) / maxT) * 100;
+        html += `<div class="gblk" style="left:${left}%;width:${w}%;background:${shades[i % shades.length]}"><span>${b.end - b.start}</span></div>`;
+      });
+      html += '</div></div>';
+      i++;
+    }
+
+    html += '<div class="gax">';
+    for (let tick = 0; tick <= 6; tick++) {
+      html += `<div class="gtk">${Math.round((maxT / 6) * tick)}</div>`;
+    }
+    html += '</div></div>';
+    wrap.innerHTML = html;
+  }
+
+  // ── comparison ──
+  async function loadCompare() {
+    document.getElementById('cmp-cards').innerHTML = '<div style="grid-column:1/-1"><div class="loader"><div class="spin"></div>Running all algorithms on live processes…</div></div>';
+    document.getElementById('bar-chart').innerHTML = '<div class="loader"><div class="spin"></div></div>';
+    document.getElementById('tat-chart').innerHTML = '<div class="loader"><div class="spin"></div></div>';
+
+    try {
+      const data = await fetch('/api/compare').then(r => r.json());
+      compareData = data;
+
+      const algos = ['fcfs', 'sjf', 'rr'];
+      const labels = {fcfs:'FCFS', sjf:'SJF', rr:'Round Robin'};
+      const bestKey = algos.reduce((bk, k) => data[k].avg_waiting < data[bk].avg_waiting ? k : bk, 'fcfs');
+
+      document.getElementById('cmp-cards').innerHTML = algos.map(k => {
+        const a = data[k];
+        const isWin = k === bestKey;
+        return `<div class="ccard ${isWin ? 'win' : ''} fade">
+          <div class="chead"><h3>${labels[k]}</h3>${isWin ? '<span class="wtag">Best</span>' : ''}</div>
+          <div class="cbody">
+            <div class="crow"><span class="ck">Avg Waiting</span><span class="cv">${f2(a.avg_waiting)}</span></div>
+            <div class="crow"><span class="ck">Avg Turnaround</span><span class="cv">${f2(a.avg_turnaround)}</span></div>
+            <div class="crow"><span class="ck">Processes</span><span class="cv">${a.processes.length}</span></div>
+            <div class="crow"><span class="ck">Total Burst</span><span class="cv">${a.processes.reduce((s,p)=>s+p.burst,0)}</span></div>
+          </div>
+        </div>`;
+      }).join('');
+
+      renderBarChart('bar-chart', algos, labels, data, 'avg_waiting', 'Avg Waiting Time');
+      renderBarChart('tat-chart', algos, labels, data, 'avg_turnaround', 'Avg Turnaround Time');
+
+    } catch(e) {
+      document.getElementById('cmp-cards').innerHTML = '<div style="padding:1.5rem;color:var(--muted)">Comparison failed, please try again</div>';
+    }
+  }
+
+  function renderBarChart(elId, algos, labels, data, key, title) {
+    const maxVal = Math.max(...algos.map(k => data[k][key])) || 1;
+    const el = document.getElementById(elId);
+    let html = `<div style="font-family:'DM Mono',monospace;font-size:.65rem;color:var(--muted);margin-bottom:.9rem;letter-spacing:.05em">${title}</div>`;
+    algos.forEach(k => {
+      const val = data[k][key];
+      const pct = (val / maxVal) * 100;
+      html += `<div class="bc-row">
+        <div class="bc-lbl">${labels[k]}</div>
+        <div class="bc-track"><div class="bc-fill" style="width:${pct}%"><span>${f2(val)}</span></div></div>
+      </div>`;
+    });
+    el.innerHTML = html;
+  }
+
+  // ── report page (page 4) ──
+  async function buildReportPage() {
+    const inner = document.getElementById('rep-inner');
+
+    try {
+      const [sys, cmp] = await Promise.all([
+        sysData ? Promise.resolve(sysData) : fetch('/api/system').then(r => r.json()),
+        compareData ? Promise.resolve(compareData) : fetch('/api/compare').then(r => r.json())
+      ]);
+
+      sysData = sys;
+      compareData = cmp;
+
+      const algos = ['fcfs','sjf','rr'];
+      const labels = {fcfs:'FCFS', sjf:'SJF', rr:'Round Robin'};
+      const bestKey = algos.reduce((bk,k) => cmp[k].avg_waiting < cmp[bk].avg_waiting ? k : bk, 'fcfs');
+      const bestLabel = labels[bestKey];
+      const bestWt = cmp[bestKey].avg_waiting;
+
+      const now = new Date().toLocaleString('en-IN', {dateStyle:'long', timeStyle:'short'});
+
+      function repRows(procs) {
+        return procs.map(p => `<tr><td>${p.pid}</td><td>${p.name}</td><td>${p.burst}</td><td>${p.waiting}</td><td>${p.turnaround}</td></tr>`).join('');
+      }
+
+      inner.innerHTML = `
+        <div style="margin-bottom:1.25rem">
+          <div style="font-family:'DM Mono',monospace;font-size:.68rem;color:var(--muted);margin-bottom:.5rem">Generated: ${now}</div>
+          <div style="font-family:'DM Serif Display',serif;font-size:1.5rem;color:var(--green)">CPU Scheduling &amp; Performance Report</div>
+        </div>
+
+        <div class="rep-info-grid">
+          <div class="rep-card"><div class="rl">CPU Usage</div><div class="rv">${sys.cpu_percent}%</div></div>
+          <div class="rep-card"><div class="rl">Logical Cores</div><div class="rv">${sys.cpu_count_logical}</div></div>
+          <div class="rep-card"><div class="rl">RAM Used</div><div class="rv">${gb(sys.memory_used)} GB</div></div>
+          <div class="rep-card"><div class="rl">Disk Used</div><div class="rv">${sys.disk_percent}%</div></div>
+        </div>
+
+        ${algos.map(k => {
+          const a = cmp[k];
+          return `
+            <div style="margin-bottom:1.25rem">
+              <div class="stitle" style="margin-top:1rem">${labels[k]}</div>
+              <div class="tbl-wrap" style="max-height:260px">
+                <table>
+                  <thead><tr><th>PID</th><th>Process</th><th>Burst</th><th>Waiting</th><th>Turnaround</th></tr></thead>
+                  <tbody>${repRows(a.processes)}</tbody>
+                </table>
+              </div>
+              <div style="font-family:'DM Mono',monospace;font-size:.72rem;color:var(--muted);margin-top:.5rem">
+                Avg Waiting: <strong style="color:var(--green)">${f2(a.avg_waiting)}</strong>
+                &nbsp;|&nbsp;
+                Avg Turnaround: <strong style="color:var(--green)">${f2(a.avg_turnaround)}</strong>
+              </div>
+            </div>`;
+        }).join('')}
+
+        <div class="stitle">Comparison Summary</div>
+        <div class="cmp-grid" style="padding:0;margin-bottom:1.5rem">
+          ${algos.map(k => {
+            const a = cmp[k];
+            const isWin = k === bestKey;
+            return `<div class="ccard ${isWin?'win':''} fade">
+              <div class="chead"><h3>${labels[k]}</h3>${isWin?'<span class="wtag">Best</span>':''}</div>
+              <div class="cbody">
+                <div class="crow"><span class="ck">Avg Waiting</span><span class="cv">${f2(a.avg_waiting)}</span></div>
+                <div class="crow"><span class="ck">Avg Turnaround</span><span class="cv">${f2(a.avg_turnaround)}</span></div>
+                <div class="crow"><span class="ck">Processes</span><span class="cv">${a.processes.length}</span></div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+
+        <div class="verdict">
+          <div class="vl">Conclusion</div>
+          <p>Based on the current system snapshot, <strong>${bestLabel}</strong> performs best with an average
+          waiting time of <strong>${f2(bestWt)}</strong> units. SJF minimizes waiting time theoretically but
+          requires knowing burst times in advance, which is not always realistic. Round Robin ensures fair CPU
+          distribution with a quantum of 2 units. FCFS is the simplest but risks the convoy effect when a
+          long process runs first. For this workload, <strong>${bestLabel}</strong> is the most efficient choice.</p>
+        </div>
+
+        <button class="dl-btn" onclick="window.open('/api/report','_blank')">⬇ Download HTML Report</button>
+      `;
+
+      reportLoaded = true;
+    } catch(e) {
+      inner.innerHTML = '<p style="padding:1rem;color:var(--muted)">Failed to load report data</p>';
+    }
+  }
+
+  // ── LinkedIn copy ──
+  function copyLinkedIn() {
+    const text = document.getElementById('li-text').innerText;
+    navigator.clipboard.writeText(text).then(() => {
+      const ok = document.getElementById('copy-ok');
+      ok.classList.add('show');
+      setTimeout(() => ok.classList.remove('show'), 3000);
+    }).catch(() => {
+      // fallback for older browsers
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      const ok = document.getElementById('copy-ok');
+      ok.classList.add('show');
+      setTimeout(() => ok.classList.remove('show'), 3000);
+    });
+  }
+
+  // ── init & refresh ──
+  loadStats();
+  loadProcs();
+  setInterval(loadStats, 4000);
+  setInterval(loadProcs, 10000);
+
+  // redraw history chart on resize
+  window.addEventListener('resize', drawHistoryChart);
+</script>
+</body>
+</html>
