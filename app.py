@@ -35,7 +35,6 @@ def get_live_processes(limit=15):
             mem = round(info['memory_percent'] or 0, 2)
 
             # BETTER BURST PROXY: Multiply by 5 to create a realistic spread of burst times.
-            # E.g., 2.5% CPU becomes a burst time of 12. If CPU is near 0, it defaults to 1.
             burst = max(1, int(round(cpu * 5)))
 
             name = info['name'] or 'unknown'
@@ -61,14 +60,12 @@ def get_system_info():
     mem = psutil.virtual_memory()
     swap = psutil.swap_memory()
 
-    # Disk — use C:\ on windows, / on linux
     disk_path = 'C:\\' if IS_WINDOWS else '/'
     try:
         disk = psutil.disk_usage(disk_path)
     except Exception:
         disk = psutil.disk_usage('/')
 
-    # CPU model name extraction
     cpu_model = 'Unknown'
     try:
         if IS_WINDOWS:
@@ -268,6 +265,7 @@ def api_report():
             <div class="sr"><span>Processes</span><span>{n}</span></div>
           </div></div>'''
 
+    # The HTML string with names removed from the footer
     html = f'''<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
 <title>CPU Report — {ts}</title>
 <style>
@@ -347,7 +345,7 @@ footer{{margin-top:40px;padding:18px 0;border-top:1px solid #C8BC9E;font-family:
     risks the convoy effect. For this workload, <strong>{best}</strong> is the most efficient choice.</p>
   </div>
   <footer>
-    Shaikh Abuzar Abdullah · Shaikh Mohd Faisal · Sonawane Parth Shivaji · Vito Aye &nbsp;|&nbsp; LTCE · AIML SEM IV · 2025–2026
+    TracByte CPU Scheduling Simulator &nbsp;|&nbsp; Generated Dynamically
   </footer>
 </div>
 <script>window.onload=()=>setTimeout(()=>window.print(),600);</script>
@@ -362,7 +360,5 @@ footer{{margin-top:40px;padding:18px 0;border-top:1px solid #C8BC9E;font-family:
 # --- 4. Server Execution ---
 
 if __name__ == '__main__':
-    # Binds to the port provided by Render (or defaults to 5000 locally)
-    # host="0.0.0.0" is strictly required for cloud hosting
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port, debug=False)
