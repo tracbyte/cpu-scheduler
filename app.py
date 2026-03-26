@@ -4,46 +4,45 @@ import os
 import io
 import platform
 import datetime
+import time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# Points Flask to the "templates" folder you created on GitHub
 app = Flask(__name__, template_folder=os.path.join(BASE_DIR, 'templates'))
 
 IS_WINDOWS = platform.system() == 'Windows'
 
+# --- 1. System & Process Data Gathering ---
 
-# works on both Linux and Windows
-# on Linux, cpu_percent needs a short interval or a two-call pattern to return real values
 def get_live_processes(limit=15):
     result = []
 
-    # first pass — prime the cpu_percent counters (needed on Linux)
-    pids_seen = []
-    for proc in psutil.process_iter(['pid', 'name', 'cpu_percent', 'memory_percent', 'status']):
+    # FIRST PASS: Prime the CPU counters (Crucial for Linux/Render accuracy)
+    for proc in psutil.process_iter(['cpu_percent']):
         try:
             proc.cpu_percent(interval=None)
-            pids_seen.append(proc.pid)
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             pass
 
-    # small sleep so cpu_percent has a window to measure
-    import time
-    time.sleep(0.3)
+    # SLEEP: Give the OS 1 full second to measure actual CPU usage
+    time.sleep(1.0)
 
-    # second pass — read actual values
+    # SECOND PASS: Read the actual values
     for proc in psutil.process_iter(['pid', 'name', 'cpu_percent', 'memory_percent', 'status']):
         try:
             info = proc.info
-            cpu = round(proc.cpu_percent(interval=None) or 0, 2)
+            cpu = proc.cpu_percent(interval=None)
             mem = round(info['memory_percent'] or 0, 2)
 
-            # burst proxy: cpu usage mapped to time units, min 1
-            burst = max(1, round(cpu)) if cpu > 0 else 1
+            # BETTER BURST PROXY: Multiply by 5 to create a realistic spread of burst times.
+            # E.g., 2.5% CPU becomes a burst time of 12. If CPU is near 0, it defaults to 1.
+            burst = max(1, int(round(cpu * 5)))
 
             name = info['name'] or 'unknown'
             result.append({
                 'pid': info['pid'],
                 'name': name[:22],
-                'cpu': cpu,
+                'cpu': round(cpu, 2),
                 'memory': mem,
                 'status': info['status'],
                 'burst': burst,
@@ -52,6 +51,7 @@ def get_live_processes(limit=15):
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             pass
 
+    # Sort by CPU usage so the most active processes are always at the top
     result.sort(key=lambda x: x['cpu'], reverse=True)
     return result[:limit]
 
@@ -61,14 +61,14 @@ def get_system_info():
     mem = psutil.virtual_memory()
     swap = psutil.swap_memory()
 
-    # disk — use C:\ on windows, / on linux
+    # Disk — use C:\ on windows, / on linux
     disk_path = 'C:\\' if IS_WINDOWS else '/'
     try:
         disk = psutil.disk_usage(disk_path)
     except Exception:
         disk = psutil.disk_usage('/')
 
-    # cpu model name
+    # CPU model name extraction
     cpu_model = 'Unknown'
     try:
         if IS_WINDOWS:
@@ -107,7 +107,7 @@ def get_system_info():
     }
 
 
-# --- scheduling algorithms ---
+# --- 2. Scheduling Algorithms ---
 
 def run_fcfs(processes):
     procs = sorted(processes, key=lambda x: x['pid'])
@@ -160,6 +160,7 @@ def run_round_robin(processes, quantum=2):
 
 
 def calc_averages(results):
+    if not results: return 0, 0
     n = len(results)
     return (
         round(sum(r['waiting'] for r in results) / n, 2),
@@ -167,7 +168,7 @@ def calc_averages(results):
     )
 
 
-# --- routes ---
+# --- 3. API Routes ---
 
 @app.route('/')
 def index():
@@ -358,5 +359,10 @@ footer{{margin-top:40px;padding:18px 0;border-top:1px solid #C8BC9E;font-family:
     return send_file(buf, mimetype='text/html', as_attachment=True, download_name=fname)
 
 
+# --- 4. Server Execution ---
+
 if __name__ == '__main__':
-    import os; port = int(os.environ.get("PORT", 5000)); app.run(host="0.0.0.0", port=port, debug=False)
+    # Binds to the port provided by Render (or defaults to 5000 locally)
+    # host="0.0.0.0" is strictly required for cloud hosting
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port, debug=False)
