@@ -32,19 +32,19 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 
 ### 🔹 Initial Environment & Performance Diagnostics
 <p align="center">
-  <img src="images/Fig.1.WESA Application - Initial View (Performanc....png" alt="Application Diagnostics Initial View" width="480">
-  <img src="images/Fig.6.WESA Performance Monitor - CPU Utilisation Se....png" alt="CPU Performance Monitors" width="480">
+  <img src="images/Fig.1.WESA Application - Initial View (Performance Monitor.png" alt="Application Diagnostics Initial View" width="480">
+  <img src="images/Fig.6.WESA Performance Monitor - CPU Utilisation Section.png" alt="CPU Performance Monitors" width="480">
 </p>
 
 ### 🔹 Real-Time Process State Tracking
 <p align="center">
-  <img src="images/Fig.7.1.WESA Performance Monitor - Running Proce....png" alt="Process Lists Monitor Panel 1" width="480">
-  <img src="images/Fig.7.2.WESA Performance Monitor - Running Proce....png" alt="Process Lists Monitor Panel 2" width="480">
+  <img src="images/Fig.7.1.WESA Performance Monitor - Running Process List 1.png" alt="Process Lists Monitor Panel 1" width="480">
+  <img src="images/Fig.7.2.WESA Performance Monitor - Running Process List 2.png" alt="Process Lists Monitor Panel 2" width="480">
 </p>
 
 ### 🔹 Simulating Scheduling Parameters
 <p align="center">
-  <img src="images/Fig.4.WESA Scheduler Page - Algorithm Selection and P....png" alt="Algorithmic Workflows Configuration Interface" width="480">
+  <img src="images/Fig.4.WESA Scheduler Page - Algorithm Selection and Process Input.png" alt="Algorithmic Workflows Configuration Interface" width="480">
   <img src="images/Fig.5.Gantt Chart - SRTF Scheduling Output.png" alt="SRTF Algorithm Gantt Graph Chart Output" width="480">
 </p>
 
@@ -84,8 +84,8 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 
 ### Round Robin (RR) Simulations
 <p align="center">
-  <img src="images/Fig.11.1Round Robin - Results Table and Gantt Chart; Time Q....png" alt="Round Robin Processing Logs Data Metric Layout 1" width="480">
-  <img src="images/Fig.11.2.Round Robin - Results Table and Gantt Chart; Time Q....png" alt="Round Robin Processing Logs Data Metric Layout 2" width="480">
+  <img src="images/Fig.11.1Round Robin - Results Table and Gantt Chart; Time Quantum = 2.png" alt="Round Robin Processing Logs Data Metric Layout 1" width="480">
+  <img src="images/Fig.11.2.Round Robin - Results Table and Gantt Chart; Time Quantum = 4.png" alt="Round Robin Processing Logs Data Metric Layout 2" width="480">
 </p>
 </details>
 
