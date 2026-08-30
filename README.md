@@ -32,7 +32,7 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 
 ### 🔹 Initial Environment & Performance Diagnostics
 <p align="center">
-  <img src="images/Fig.1.WESA Application - Initial View (Performance Monitor).png" alt="Application Diagnostics Initial View" width="480">
+  <img src="images/Fig.1.WESA Application - Initial View (Performance Monitor Page).png" alt="Application Diagnostics Initial View" width="480">
   <img src="images/Fig.6.WESA Performance Monitor - CPU Utilisation Section.png" alt="CPU Performance Monitors" width="480">
 </p>
 
