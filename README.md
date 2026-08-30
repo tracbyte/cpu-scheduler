@@ -23,7 +23,7 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 ## 🏗️ System Architecture Topology
 
 <p align="center">
-  <img src="images/Fig.3.WESA System Architecture - Three-Tier Cl....png" alt="Three-Tier System Architecture Design" width="750">
+  <img src="images/Fig.3.WESA System Architecture - Three-Tier Client-Server Model.png" alt="Three-Tier System Architecture Design" width="750">
 </p>
 
 ---
