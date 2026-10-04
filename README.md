@@ -1,10 +1,10 @@
-# 🖥️ Wesa: Web-Based CPU Scheduler & Performance Analyzer
+# Wesa: Web-Based CPU Scheduler & Performance Analyzer
 
 A sleek, autonomous system utility that bridges operating system theory with live system kernels. It captures real-time running process data from the host machine to simulate, analyze, and compare core CPU scheduling algorithms within a responsive, high-fidelity dashboard.
 
 ---
 
-## 📸 System Overview
+## System Overview
 
 <p align="center">
   <img src="images/Fig.2.WESA.png" alt="Wesa Product Mockup Layout" width="850">
@@ -12,7 +12,7 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 
 ---
 
-## 🚀 Key Features
+## Key Features
 
 * **Live Data Ingestion:** Hooks directly into your host machine's kernel system metrics to extract live running processes, active threads, and diagnostic telemetry updating every 2 seconds.
 * **Full Multi-Algorithm Simulator:** Compares standard execution behaviors side-by-side across five standalone scheduling frameworks: **FCFS**, **SJF**, **SRTF**, **Round Robin (RR)**, and **Priority** indices.
@@ -20,7 +20,7 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 
 ---
 
-## 🏗️ System Architecture Topology
+## System Architecture Topology
 
 <p align="center">
   <img src="images/Fig.3.WESA System Architecture - Three-Tier Client-Server Model.png" alt="Three-Tier System Architecture Design" width="750">
@@ -28,21 +28,21 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 
 ---
 
-## 📊 Analytical Walkthrough & Feature Panels
+## Analytical Walkthrough & Feature Panels
 
-### 🔹 Initial Environment & Performance Diagnostics
+### Initial Environment & Performance Diagnostics
 <p align="center">
   <img src="images/Fig.1.WESA Application - Initial View (Performance Monitor Page).png" alt="Application Diagnostics Initial View" width="480">
   <img src="images/Fig.6.WESA Performance Monitor - CPU Utilisation Section.png" alt="CPU Performance Monitors" width="480">
 </p>
 
-### 🔹 Real-Time Process State Tracking
+### Real-Time Process State Tracking
 <p align="center">
   <img src="images/Fig.7.1.WESA Performance Monitor - Running Process List 1.png" alt="Process Lists Monitor Panel 1" width="480">
   <img src="images/Fig.7.2.WESA Performance Monitor - Running Process List 2.png" alt="Process Lists Monitor Panel 2" width="480">
 </p>
 
-### 🔹 Simulating Scheduling Parameters
+### Simulating Scheduling Parameters
 <p align="center">
   <img src="images/Fig.4.WESA Scheduler Page - Algorithm Selection and Process Input.png" alt="Algorithmic Workflows Configuration Interface" width="480">
   <img src="images/Fig.5.Gantt Chart - SRTF Scheduling Output.png" alt="SRTF Algorithm Gantt Graph Chart Output" width="480">
@@ -50,10 +50,10 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 
 ---
 
-## 🧪 Deep-Dive Matrix: Evaluation Breakdown
+## Deep-Dive Matrix: Evaluation Breakdown
 
 <details>
-<summary>📂 View First-Come-First-Served (FCFS) Realizations</summary>
+<summary> View First-Come-First-Served (FCFS) Realizations</summary>
 
 ### First-Come-First-Served (FCFS) Simulations
 <p align="center">
@@ -62,7 +62,7 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 </details>
 
 <details>
-<summary>📂 View Shortest Job First (SJF) Realizations</summary>
+<summary> View Shortest Job First (SJF) Realizations</summary>
 
 ### Shortest Job First (SJF) Simulations
 <p align="center">
@@ -71,7 +71,7 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 </details>
 
 <details>
-<summary>📂 View Shortest Remaining Time First (SRTF) Realizations</summary>
+<summary> View Shortest Remaining Time First (SRTF) Realizations</summary>
 
 ### Shortest Remaining Time First (SRTF) Simulations
 <p align="center">
@@ -80,7 +80,7 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 </details>
 
 <details>
-<summary>📂 View Round Robin (RR) Realizations & Time Quotas</summary>
+<summary> View Round Robin (RR) Realizations & Time Quotas</summary>
 
 ### Round Robin (RR) Simulations
 <p align="center">
@@ -90,7 +90,7 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 </details>
 
 <details>
-<summary>📂 View Priority Matrix Realizations</summary>
+<summary> View Priority Matrix Realizations</summary>
 
 ### Priority Matrix Simulations
 <p align="center">
@@ -100,7 +100,7 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 
 ---
 
-## 🛠️ Technology Stack Essentials
+## Technology Stack Essentials
 
 * **Presentation Layer:** Vanilla HTML5, CSS3 Grid layouts (Custom Glassmorphism design system), Native JavaScript DOM controllers.
 * **Application Framework Middleware:** Python 3.8+, Flask routing layer.
@@ -108,7 +108,7 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 
 ---
 
-## ⚙️ Local Configuration & Deployment Steps
+## Local Configuration & Deployment Steps
 
 1. **Clone the code repository structures:**
    ```bash
@@ -138,6 +138,6 @@ A sleek, autonomous system utility that bridges operating system theory with liv
 
 ---
 
-## 📜 License
+## License
 
 Distributed under the MIT License terms. See `LICENSE` inside root for comprehensive coverage clauses.
